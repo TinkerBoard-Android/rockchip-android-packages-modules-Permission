@@ -53,6 +53,20 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import java.util.List;
 import java.util.Objects;
 
+//-----------------------rk code----------
+import android.content.Context;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
+import android.view.View;
+import com.google.android.material.appbar.AppBarLayout;
+import com.android.permissioncontroller.InputModeManager;
+import android.view.MotionEvent;
+import android.view.KeyEvent;
+import com.android.permissioncontroller.FocusBroadcastUtils;
+import com.android.permissioncontroller.RemoteControlUtil;
+import com.android.permissioncontroller.safetycenter.receiver.SafetyCenterReceiver;
+//----------------------------------------
+
 /** Entry-point activity for SafetyCenter. */
 @RequiresApi(TIRAMISU)
 public final class SafetyCenterActivity extends CollapsingToolbarBaseActivity {
@@ -68,6 +82,9 @@ public final class SafetyCenterActivity extends CollapsingToolbarBaseActivity {
             "com.android.permissioncontroller.safetycenter.extra.PREVENT_TRAMPOLINE_TO_SETTINGS";
 
     private SafetyCenterManager mSafetyCenterManager;
+    // ---------rk-code----------
+    private SafetyCenterReceiver mSafetyCenterReceiver;
+    // --------------------------
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -81,6 +98,10 @@ public final class SafetyCenterActivity extends CollapsingToolbarBaseActivity {
         if (maybeRedirectIntoTwoPaneSettings()) {
             return;
         }
+
+        // ---------rk-code----------
+        registerSafetyCenterReceiver();
+        // --------------------------
 
         Fragment frag;
         final boolean maybeOpenSubpage =
@@ -264,4 +285,65 @@ public final class SafetyCenterActivity extends CollapsingToolbarBaseActivity {
         }
         return "";
     }
+
+    // ---------rk-code----------
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (mSafetyCenterReceiver != null) {
+            mSafetyCenterReceiver.unregister(this);
+        }
+    }
+
+    /**
+     * In a dual-pane scenario, the left pane switches focus to the right pane when
+     * the right directional key on the remote control is pressed.
+     */
+    private void registerSafetyCenterReceiver() {
+        if (RemoteControlUtil.isSupportRemoteControl(this)) {
+            mSafetyCenterReceiver = new SafetyCenterReceiver(this);
+            mSafetyCenterReceiver.register(this);
+        }
+    }
+
+    public void doRequestFocus() {
+        View appBarLayout = findViewById(R.id.action_bar);
+        if (appBarLayout != null) {
+            int[] location = new int[2];
+            appBarLayout.getLocationOnScreen(location);
+            int absoluteX = location[0];
+            int absoluteY = location[1];
+            int right = absoluteX + appBarLayout.getWidth();
+            int bottom = absoluteY + appBarLayout.getHeight();
+            RemoteControlUtil.injectClick(right - 10, bottom - 10, this);
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        switch (ev.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                InputModeManager.getInstance().setInputMode(InputModeManager.InputMode.TOUCH);
+                break;
+            case MotionEvent.ACTION_UP:
+                InputModeManager.getInstance().setInputMode(InputModeManager.InputMode.REMOTE);
+            default:
+                break;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // Intercept KEYCODE_DPAD_LEFT KeyEvent
+        if (ActivityEmbeddingUtils.isEmbeddingActivityEnabled(this) && 
+                RemoteControlUtil.isSupportRemoteControl(this) && 
+                event.getAction() == KeyEvent.ACTION_DOWN && 
+                event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
+            FocusBroadcastUtils.requestHomepageRequestFocusReceiver(this);
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    // --------------------------
 }
