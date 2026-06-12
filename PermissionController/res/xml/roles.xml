@@ -429,6 +429,7 @@
     <role
         name="android.app.role.HOME"
         behavior="HomeRoleBehavior"
+        defaultHolders="config_defaultHome"
         description="@string/role_home_description"
         exclusive="true"
         exclusivity="user"
